@@ -3,7 +3,7 @@
 
 ## Temel Fonksiyonlar
 - **Saglik Protokolu:** Gunluk ilac ve takviye kullanimlarinin periyodik takibi.
-- **Burokratik Takip:** Resmi basvuru ve randevu kontrol tarihlerinin y”netimi.
+- **Burokratik Takip:** Resmi basvuru ve randevu kontrol tarihlerinin yonetimi.
 - **Sistem Hijyeni:** Veritabani yedekleme ve dijital arsivleme hatirlaticilari.
 
 ## Dosya Yapisi
