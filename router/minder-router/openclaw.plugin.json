@@ -1,0 +1,28 @@
+{
+  "id": "minder-router",
+  "name": "Minder Router",
+  "description": "Deterministic inbound router for basic MINDER reminder commands.",
+  "activation": {
+    "onStartup": true
+  },
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "workspaceDir",
+      "telegramAccountId",
+      "timezone"
+    ],
+    "properties": {
+      "workspaceDir": {
+        "type": "string"
+      },
+      "telegramAccountId": {
+        "type": "string"
+      },
+      "timezone": {
+        "type": "string"
+      }
+    }
+  }
+}
