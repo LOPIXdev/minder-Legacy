@@ -36,6 +36,23 @@ test("Turkish and ASCII input use Istanbul dates across rollover", () => {
   assert.equal(parseReminder("1,5 dakika sonra çay demle diye hatırlat", START).type, "reply");
 });
 
+test("a one-minute reminder waits a full minute even near the next wall-clock minute", () => {
+  let now = START + 58_500;
+  const engine = new ReminderEngine({ database: ":memory:", clock: () => now });
+  try {
+    const dueAt = now + MINUTE;
+    engine.tick();
+    engine.handle('1 dakika sonra "Çayı demle" diye hatırlat');
+    now = dueAt - 1;
+    assert.deepEqual(engine.tick(), []);
+    now = dueAt;
+    assert.equal(engine.tick()[0].dueAt, dueAt);
+    assert.deepEqual(engine.tick(), []);
+  } finally {
+    engine.close();
+  }
+});
+
 test("calendar dates use whole clock tokens and reject past and invalid dates", () => {
   for (const date of ["2027-01-02", "02.01.2027", "02/01/2027", "2 Ocak 2027", "2 Ocak"]) {
     const intent = parseReminder(date + " saat 08:09 defteri aç diye hatırlat", START);
@@ -103,12 +120,14 @@ test("a daily reminder delivers once per local day and can be stopped", () => {
     engine.tick();
     const daily = engine.handle('Her gün saat 08:09 “Masayı topla” diye hatırlat');
     assert.match(daily, /Her gun 08:09/u);
+    assert.match(engine.handle(LIST), /Sonraki: 1 Ocak 2027 08:09/u);
     const firstDue = parseClockStart("2027-01-01T08:09");
     now = firstDue - MINUTE;
     assert.deepEqual(engine.tick(), []);
     now = firstDue + MINUTE;
     assert.equal(engine.tick()[0].dueAt, firstDue);
     assert.deepEqual(engine.tick(), []);
+    assert.match(engine.handle(LIST), /Sonraki: 2 Ocak 2027 08:09/u);
     now = parseClockStart("2027-01-02T08:09");
     assert.equal(engine.tick().length, 1);
     assert.equal(engine.deliveries().length, 2);
@@ -190,6 +209,33 @@ test("reopening after downtime skips missed one-shot and daily occurrences", (t)
     assert.doesNotMatch(after.handle(LIST), /Tek sefer/u);
     now = parseClockStart("2027-01-02T08:09");
     assert.deepEqual(after.tick().map((event) => event.text), ["⏰ MINDER: Günlük"]);
+  } finally {
+    after.close();
+  }
+});
+
+test("a claimed but unresolved external attempt stays unknown after reopening", (t) => {
+  const database = fixtureDatabase(t);
+  let now = START;
+  const clock = () => now;
+  const before = new ReminderEngine({ database, clock });
+  let key;
+  try {
+    before.tick();
+    before.handle('1 dakika sonra "Çayı demle" diye hatırlat');
+    now += MINUTE;
+    const event = before.tick()[0];
+    key = "due:" + event.reminderId + ":" + event.dueAt;
+    assert.equal(before.claimTelegramAttempt(key), true);
+  } finally {
+    before.close();
+  }
+  const after = new ReminderEngine({ database, clock });
+  try {
+    assert.equal(after.outbox()[0].telegramStatus, "unknown");
+    assert.equal(after.claimTelegramAttempt(key), false);
+    assert.equal(after.deliveries().length, 1);
+    assert.deepEqual(after.tick(), []);
   } finally {
     after.close();
   }

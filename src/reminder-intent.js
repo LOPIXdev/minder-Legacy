@@ -66,7 +66,7 @@ function scheduleFrom(text, now) {
     const { amount, unit } = relative.groups;
     const minutes = Number(amount) * (unit === "gun" ? 1440 : unit === "saat" ? 60 : 1);
     if (minutes < 1 || minutes > 10_080) return { error: "1 dakika ile 7 gun arasi sec. ⏰" };
-    const dueAt = (Math.floor(now / MINUTE) + minutes) * MINUTE;
+    const dueAt = now + minutes * MINUTE;
     return { kind: "once", spec: dateSpec(dueAt), dueAt, match: relative };
   }
 
@@ -151,9 +151,12 @@ export function formatSchedule({ kind, spec }) {
 
 export function buildListReply(entries) {
   if (!entries.length) return "Aktif hatirlatici yok. ⏰";
-  const lines = entries.map((entry, index) =>
-    (index + 1) + ". " + formatSchedule(entry) + "\n   " + entry.message + "\n   ID: " + entry.id,
-  );
+  const lines = entries.map((entry, index) => {
+    const next = entry.kind === "daily"
+      ? "\n   Sonraki: " + formatSchedule({ kind: "once", spec: dateSpec(entry.dueAt) })
+      : "";
+    return (index + 1) + ". " + formatSchedule(entry) + next + "\n   " + entry.message + "\n   ID: " + entry.id;
+  });
   return "⏰ Aktif hatirlaticilarin:\n\n" + lines.join("\n\n");
 }
 

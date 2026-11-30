@@ -25,6 +25,10 @@ const SCHEMA = `
     text TEXT NOT NULL,
     PRIMARY KEY (reminder_id, due_at)
   ) STRICT;
+  CREATE TABLE IF NOT EXISTS telegram_attempts (
+    message_key TEXT PRIMARY KEY,
+    status TEXT NOT NULL CHECK (status IN ('unknown', 'rejected', 'acknowledged'))
+  ) STRICT;
 `;
 
 export class ReminderEngine {
@@ -81,7 +85,7 @@ export class ReminderEngine {
     switch (intent.type) {
       case "list": {
         const active = this.#db.prepare(
-          "SELECT id, kind, spec, message FROM reminders WHERE status = 'active' ORDER BY due_at, id",
+          "SELECT id, kind, spec, message, due_at AS dueAt FROM reminders WHERE status = 'active' ORDER BY due_at, id",
         ).all();
         return buildListReply(active);
       }
@@ -150,9 +154,29 @@ export class ReminderEngine {
   }
 
   deliveries() {
+    return this.outbox().map(({ telegramStatus, ...event }) => event);
+  }
+
+  outbox() {
     return this.#db.prepare(`
-      SELECT reminder_id AS reminderId, due_at AS dueAt, delivered_at AS deliveredAt, text
-      FROM deliveries ORDER BY due_at, reminder_id
+      SELECT d.reminder_id AS reminderId, d.due_at AS dueAt, d.delivered_at AS deliveredAt,
+        d.text, t.status AS telegramStatus
+      FROM deliveries d LEFT JOIN telegram_attempts t
+        ON t.message_key = 'due:' || d.reminder_id || ':' || d.due_at
+      ORDER BY d.due_at, d.reminder_id
     `).all().map((row) => ({ ...row }));
+  }
+
+  claimTelegramAttempt(key) {
+    return this.#write(() => this.#db.prepare(`
+      INSERT INTO telegram_attempts (message_key, status)
+      VALUES (?, 'unknown') ON CONFLICT (message_key) DO NOTHING
+    `).run(key).changes !== 0);
+  }
+
+  finishTelegramAttempt(key, status) {
+    this.#write(() => this.#db.prepare(`
+      UPDATE telegram_attempts SET status = ? WHERE message_key = ? AND status = 'unknown'
+    `).run(status, key));
   }
 }
